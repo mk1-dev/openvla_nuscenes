@@ -200,7 +200,7 @@ class NuScenesProcessor:
 
 if __name__ == "__main__":
     processor = NuScenesProcessor(
-        dataroot='/path/to/nuscenes',  # 修改为你的路径
+        dataroot='/home/lab406/VLA_baseline/nuscenes',  # 修改为你的路径
         version='v1.0-mini'
     )
     output_dir = processor.create_dataset('./data/processed_nuscenes_mini')

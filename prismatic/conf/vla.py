@@ -198,6 +198,24 @@ class Exp_SigLIP_224px_Droid_Wipe(Exp_SigLIP_224px_Bridge):
     data_mix: str = "droid_wipe"
 
 
+# === [Your GPU Count] SigLIP 224px + NuScenes Mini ===
+@dataclass
+class Exp_SigLIP_224px_NuScenes_Mini(Exp_SigLIP_224px_Bridge):  # 继承一个接近的配置
+    vla_id: str = "siglip-224px+mx-nuscenes-mini"  # 【关键】为您的实验起唯一ID
+    base_vlm: Union[str, Path] = "siglip-224px+7b" # 或您本地的预训练检查点路径
+    data_mix: str = "nuscenes"                     # 【关键】与数据集注册ID匹配
+
+    # 根据您的硬件调整 (假设使用4张GPU)
+    expected_world_size: int = 1
+    global_batch_size: int = 2
+    per_device_batch_size: int = 2
+
+    # 针对小数据集调整训练轮数
+    epochs: int = 50
+    # 可以调整学习率等其它超参数
+    learning_rate: float = 1e-5
+
+
 # === Define a VLA Registry Enum for Reference & Validation ===
 @unique
 class VLARegistry(Enum):
@@ -224,12 +242,18 @@ class VLARegistry(Enum):
 
     # === DROID Fine-tuning Configs ===
     SIGLIP_224PX_MX_DROID_WIPE = Exp_SigLIP_224px_Droid_Wipe
+    
+    # NuScenes Mini
+    SIGLIP_224PX_MX_NUSCENES_MINI = Exp_SigLIP_224px_NuScenes_Mini  
 
     @property
     def vla_id(self) -> str:
         return self.value.vla_id
 
 
+
+
 # Register VLAs in Choice Registry
 for vla_variant in VLARegistry:
     VLAConfig.register_subclass(vla_variant.vla_id, vla_variant.value)
+

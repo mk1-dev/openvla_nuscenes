@@ -206,6 +206,7 @@ def finetune(cfg: FinetuneConfig) -> None:
     #     prompt_builder_fn=PurePromptBuilder if "v01" not in cfg.vla_path else VicunaV15ChatPromptBuilder,
     # )
     # ---
+    '''
     batch_transform = RLDSBatchTransform(
         action_tokenizer,
         processor.tokenizer,
@@ -219,23 +220,63 @@ def finetune(cfg: FinetuneConfig) -> None:
         resize_resolution=tuple(vla.module.config.image_sizes),
         shuffle_buffer_size=cfg.shuffle_buffer_size,
         image_aug=cfg.image_aug,
-    )
+    )'''
+    # ... 修改 finetune.py 中的数据集加载部分 ...
 
-    # [Important] Save Dataset Statistics =>> used to de-normalize actions for inference!
-    if distributed_state.is_main_process:
-        save_dataset_statistics(vla_dataset.dataset_statistics, run_dir)
+# ===== 修改点：根据数据集名称选择加载方式 =====
+    if cfg.dataset_name == "nuscenes":
+        # 1. 导入您自定义的非RLDS数据集类
+        from experiments.auto_drive.nuscenes_lora_dataset import NuScenesLoraDataset
+        # 2. 实例化您的数据集
+        vla_dataset = NuScenesLoraDataset(
+            data_root_dir=cfg.data_root_dir, # 您的数据根目录，例如 './data'
+            action_tokenizer=action_tokenizer,
+            tokenizer=processor.tokenizer,
+            image_transform=processor.image_processor.apply_transform,
+            prompt_builder_fn=PurePromptBuilder if "v01" not in cfg.vla_path else VicunaV15ChatPromptBuilder,
+            image_aug=cfg.image_aug, # 可选，传递增强参数
+        )
+        # 3. 【重要】对于自定义数据集，通常没有预计算的统计量，您可能需要在这里生成或提供一个默认值
+        #    此处我们创建一个简单的占位符，实际使用时需要根据您的数据计算。
+        if distributed_state.is_main_process:
+            dummy_stats = {"dummy": 0}  # 请替换为真实的统计量计算
+            save_dataset_statistics(dummy_stats, run_dir)
 
-    # Create Collator and DataLoader
-    collator = PaddedCollatorForActionPrediction(
-        processor.tokenizer.model_max_length, processor.tokenizer.pad_token_id, padding_side="right"
-    )
-    dataloader = DataLoader(
-        vla_dataset,
-        batch_size=cfg.batch_size,
-        sampler=None,
-        collate_fn=collator,
-        num_workers=0,  # Important =>> Set to 0 if using RLDS; TFDS rolls its own parallelism!
-    )
+    else:
+        # 原有的RLDS数据集加载逻辑保持不变
+        batch_transform = RLDSBatchTransform(
+            action_tokenizer,
+            processor.tokenizer,
+            image_transform=processor.image_processor.apply_transform,
+            prompt_builder_fn=PurePromptBuilder if "v01" not in cfg.vla_path else VicunaV15ChatPromptBuilder,
+        )
+        vla_dataset = RLDSDataset(
+            cfg.data_root_dir,
+            cfg.dataset_name,
+            batch_transform,
+            resize_resolution=tuple(vla.module.config.image_sizes),
+            shuffle_buffer_size=cfg.shuffle_buffer_size,
+            image_aug=cfg.image_aug,
+        )
+        # 保存RLDS数据集的统计信息
+        if distributed_state.is_main_process:
+            save_dataset_statistics(vla_dataset.dataset_statistics, run_dir)
+
+        # [Important] Save Dataset Statistics =>> used to de-normalize actions for inference!
+        if distributed_state.is_main_process:
+            save_dataset_statistics(vla_dataset.dataset_statistics, run_dir)
+
+        # Create Collator and DataLoader
+        collator = PaddedCollatorForActionPrediction(
+            processor.tokenizer.model_max_length, processor.tokenizer.pad_token_id, padding_side="right"
+        )
+        dataloader = DataLoader(
+            vla_dataset,
+            batch_size=cfg.batch_size,
+            sampler=None,
+            collate_fn=collator,
+            num_workers=0,  # Important =>> Set to 0 if using RLDS; TFDS rolls its own parallelism!
+        )
 
     # Initialize Logging =>> W&B
     if distributed_state.is_main_process:
