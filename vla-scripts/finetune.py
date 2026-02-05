@@ -229,15 +229,13 @@ def finetune(cfg: FinetuneConfig) -> None:
         from experiments.auto_drive.nuscenes_lora_dataset import NuScenesLoraDataset
         # 2. 实例化您的数据集
         vla_dataset = NuScenesLoraDataset(
-            data_root_dir=cfg.data_root_dir, # 您的数据根目录，例如 './data'
+            data_root_dir=cfg.data_root_dir,
             action_tokenizer=action_tokenizer,
             tokenizer=processor.tokenizer,
             image_transform=processor.image_processor.apply_transform,
             prompt_builder_fn=PurePromptBuilder if "v01" not in cfg.vla_path else VicunaV15ChatPromptBuilder,
-            image_aug=cfg.image_aug, # 可选，传递增强参数
+            image_aug=cfg.image_aug,
         )
-        # 3. 【重要】对于自定义数据集，通常没有预计算的统计量，您可能需要在这里生成或提供一个默认值
-        #    此处我们创建一个简单的占位符，实际使用时需要根据您的数据计算。
         if distributed_state.is_main_process:
             dummy_stats = {"dummy": 0}  # 请替换为真实的统计量计算
             save_dataset_statistics(dummy_stats, run_dir)
@@ -262,21 +260,20 @@ def finetune(cfg: FinetuneConfig) -> None:
         if distributed_state.is_main_process:
             save_dataset_statistics(vla_dataset.dataset_statistics, run_dir)
 
-        # [Important] Save Dataset Statistics =>> used to de-normalize actions for inference!
-        if distributed_state.is_main_process:
-            save_dataset_statistics(vla_dataset.dataset_statistics, run_dir)
+    # 创建 Collator 和 DataLoader（两者共用，移出条件分支）
+    collator = PaddedCollatorForActionPrediction(
+        processor.tokenizer.model_max_length, processor.tokenizer.pad_token_id, padding_side="right"
+    )
+    dataloader = DataLoader(
+        vla_dataset,
+        batch_size=cfg.batch_size,
+        sampler=None,
+        collate_fn=collator,
+        num_workers=0,  # Important =>> Set to 0 if using RLDS; TFDS rolls its own parallelism!
+    )
 
-        # Create Collator and DataLoader
-        collator = PaddedCollatorForActionPrediction(
-            processor.tokenizer.model_max_length, processor.tokenizer.pad_token_id, padding_side="right"
-        )
-        dataloader = DataLoader(
-            vla_dataset,
-            batch_size=cfg.batch_size,
-            sampler=None,
-            collate_fn=collator,
-            num_workers=0,  # Important =>> Set to 0 if using RLDS; TFDS rolls its own parallelism!
-        )
+
+
 
     # Initialize Logging =>> W&B
     if distributed_state.is_main_process:

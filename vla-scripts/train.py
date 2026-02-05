@@ -99,6 +99,12 @@ class TrainConfig:
         assert (
             self.vla.expected_world_size == overwatch.world_size()
         ), f"Expected World Size = {self.vla.expected_world_size} but Found {overwatch.world_size()} GPUs!"
+        # if dist.get_world_size() != expected_world_size:
+        #     print(
+        #         f"[WARN] Override world_size "
+        #         f"{expected_world_size} -> {dist.get_world_size()}"
+        #     )
+        #     expected_world_size = dist.get_world_size()
 
     # fmt: on
 
